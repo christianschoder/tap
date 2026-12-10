@@ -14,11 +14,13 @@
   Ratings (optional): b=<yyyy-MM-dd>&f=<form responder id>&e=<entry batch>.<entry pos>.<entry vote>
   and k=<position> per person -> a thumbs up / thumbs down per person, sent to that Google Form as
   batch + position + vote only (never names, numbers or texts). Tapping the lit thumb again takes it back.
+  Next to them a stop sign: "block" = this person never gets a starter again (asks first; tap again = "unblock").
+  g=<group names> per person (optional): she is in a DT group -> amber badge and amber bubbles.
   Source of truth: Z:\other\promo_assist\templates\tap-page\index.html
 -->
 <style>
-:root { --bg: #f6f7f9; --fg: #15181d; --muted: #667080; --bubble: #dfe8fb; --bubble-fg: #0f2a5c; --done: #e6e8ec; --done-fg: #8a92a0; }
-@media (prefers-color-scheme: dark) { :root { --bg: #121417; --fg: #e8eaee; --muted: #9aa3b1; --bubble: #26324a; --bubble-fg: #dce6fb; --done: #1d2026; --done-fg: #6b7380; color-scheme: dark; } }
+:root { --bg: #f6f7f9; --fg: #15181d; --muted: #667080; --bubble: #dfe8fb; --bubble-fg: #0f2a5c; --done: #e6e8ec; --done-fg: #8a92a0; --dt: #fde7c2; --dt-fg: #6b3d00; --dt-line: #e39a1f; --stop: #f9d3d0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121417; --fg: #e8eaee; --muted: #9aa3b1; --bubble: #26324a; --bubble-fg: #dce6fb; --done: #1d2026; --done-fg: #6b7380; --dt: #4a3410; --dt-fg: #ffd9a0; --dt-line: #e39a1f; --stop: #5a2420; color-scheme: dark; } }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.45 Roboto, system-ui, sans-serif; padding: 24px 16px 48px; }
 main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 h1 { font-size: 1.3rem; margin: 0 0 4px; }
@@ -32,6 +34,12 @@ a.alt { font-size: .8rem; color: var(--muted); align-self: flex-end; }
 .rate button { font-size: 1.25rem; line-height: 1; padding: 8px 16px; border-radius: 18px; border: 1px solid var(--done); background: transparent; color: var(--fg); filter: grayscale(1); opacity: .55; cursor: pointer; }
 .rate button.on { filter: none; opacity: 1; background: var(--bubble); border-color: var(--bubble); }
 .rate span { font-size: .8rem; color: var(--muted); }
+.rate button.stop { margin-left: auto; }
+.rate button.stop.on { background: var(--stop); border-color: var(--stop); }
+h2.dt { border-left: 4px solid var(--dt-line); padding-left: 10px; }
+.badge { align-self: flex-start; font-size: .8rem; font-weight: 600; padding: 3px 10px; border-radius: 10px; background: var(--dt); color: var(--dt-fg); }
+a.b.dt { background: var(--dt); color: var(--dt-fg); }
+a.b.dt.done { background: var(--done); color: var(--done-fg); }
 </style>
 </head>
 <body>
@@ -46,10 +54,10 @@ a.alt { font-size: .8rem; color: var(--muted); align-self: flex-end; }
     try { v = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, '%20')); } catch (e) { return; }
     if (k === 'd') title = v;
     else if (k === 'b') rb = v; else if (k === 'f') rf = v; else if (k === 'e') re = v.split('.');
-    else if (k === 'n') { cur = { name: v, hint: '', phone: '', texts: [], pos: '' }; people.push(cur); }
+    else if (k === 'n') { cur = { name: v, hint: '', phone: '', texts: [], pos: '', grp: '' }; people.push(cur); }
     else {
-      if (!cur) { cur = { name: '', hint: '', phone: '', texts: [], pos: '' }; people.push(cur); }
-      if (k === 'p') cur.phone = v; else if (k === 'h') cur.hint = v; else if (k === 't') cur.texts.push(v); else if (k === 'k') cur.pos = v;
+      if (!cur) { cur = { name: '', hint: '', phone: '', texts: [], pos: '', grp: '' }; people.push(cur); }
+      if (k === 'p') cur.phone = v; else if (k === 'h') cur.hint = v; else if (k === 't') cur.texts.push(v); else if (k === 'k') cur.pos = v; else if (k === 'g') cur.grp = v;
     }
   });
   people = people.filter(function (x) { return /^\+1\d{10}$/.test(x.phone) && x.texts.length; });
@@ -60,37 +68,50 @@ a.alt { font-size: .8rem; color: var(--muted); align-self: flex-end; }
   var key = 'tap:' + h;
   // thumbs: one vote per person, sent to the Google Form in the background (no-cors: the answer is
   // opaque, so "saved" means the request left the phone; a network error shows "not sent")
-  function rateRow(pos) {
-    var rk = 'rate:' + rb + ':' + pos, vote = '';
-    try { vote = localStorage.getItem(rk) || ''; } catch (e) {}
+  function post(pos, value, st, okText) {
+    var body = new URLSearchParams();
+    body.append('entry.' + re[0], rb); body.append('entry.' + re[1], pos); body.append('entry.' + re[2], value);
+    st.textContent = 'sending...';
+    fetch('https://docs.google.com/forms/d/e/' + encodeURIComponent(rf) + '/formResponse', { method: 'POST', mode: 'no-cors', body: body })
+      .then(function () { st.textContent = okText; }, function () { st.textContent = 'not sent, tap again'; });
+  }
+  function rateRow(x) {
+    var pos = x.pos, rk = 'rate:' + rb + ':' + pos, bk = 'blk:' + rb + ':' + pos, vote = '', blk = '';
+    try { vote = localStorage.getItem(rk) || ''; blk = localStorage.getItem(bk) || ''; } catch (e) {}
     var row = document.createElement('div'); row.className = 'rate';
-    var up = document.createElement('button'), dn = document.createElement('button'), st = document.createElement('span');
-    up.textContent = '👍'; dn.textContent = '👎'; up.setAttribute('aria-label', 'good suggestion'); dn.setAttribute('aria-label', 'bad suggestion');
-    var show = function () { up.className = vote === 'up' ? 'on' : ''; dn.className = vote === 'down' ? 'on' : ''; };
-    var send = function (v) {
+    var up = document.createElement('button'), dn = document.createElement('button'), stop = document.createElement('button'), st = document.createElement('span');
+    up.textContent = '👍'; dn.textContent = '👎'; stop.textContent = '🚫';
+    up.setAttribute('aria-label', 'good suggestion'); dn.setAttribute('aria-label', 'bad suggestion'); stop.setAttribute('aria-label', 'no more starters for her');
+    var show = function () { up.className = vote === 'up' ? 'on' : ''; dn.className = vote === 'down' ? 'on' : ''; stop.className = 'stop' + (blk ? ' on' : ''); };
+    var rate = function (v) {
       vote = (vote === v) ? '' : v; show();
       try { localStorage.setItem(rk, vote); } catch (e) {}
-      var body = new URLSearchParams();
-      body.append('entry.' + re[0], rb); body.append('entry.' + re[1], pos); body.append('entry.' + re[2], vote || 'none');
-      st.textContent = 'sending...';
-      fetch('https://docs.google.com/forms/d/e/' + encodeURIComponent(rf) + '/formResponse', { method: 'POST', mode: 'no-cors', body: body })
-        .then(function () { st.textContent = vote ? 'saved' : 'cleared'; }, function () { st.textContent = 'not sent, tap again'; });
+      post(pos, vote || 'none', st, vote ? 'saved' : 'cleared');
     };
-    up.addEventListener('click', function () { send('up'); }); dn.addEventListener('click', function () { send('down'); });
-    show(); row.appendChild(up); row.appendChild(dn); row.appendChild(st); m.appendChild(row);
+    up.addEventListener('click', function () { rate('up'); }); dn.addEventListener('click', function () { rate('down'); });
+    stop.addEventListener('click', function () {
+      var who = (x.name || x.phone).replace(/ \d{4} [A-Z]{2}$/, '');
+      if (!blk && !confirm('No more starters for ' + who + '?')) return;
+      blk = blk ? '' : '1'; show();
+      try { localStorage.setItem(bk, blk); } catch (e) {}
+      post(pos, blk ? 'block' : 'unblock', st, blk ? 'no more starters for ' + who : 'starters back on');
+    });
+    show(); row.appendChild(up); row.appendChild(dn); row.appendChild(st); row.appendChild(stop); m.appendChild(row);
   }
   var done = {}; try { done = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
   people.forEach(function (x, pi) {
     var h2 = null;
+    var dt = x.grp ? ' dt' : '';
     if (people.length > 1 || title) { h2 = document.createElement('h2'); h2.textContent = x.name || x.phone; m.appendChild(h2); }
+    if (x.grp) { var bd = document.createElement('div'); bd.className = 'badge'; bd.textContent = x.grp + ': check the draft'; m.appendChild(bd); }
     if (x.hint) { var hp = document.createElement('p'); hp.textContent = x.hint; m.appendChild(hp); }
-    if (rb && rf && re.length === 3 && x.pos) rateRow(x.pos);
-    var mark = function () { if (h2) h2.className = x.texts.every(function (_, ti) { return done[pi + '.' + ti]; }) ? 'done' : ''; };
+    if (rb && rf && re.length === 3 && x.pos) rateRow(x);
+    var mark = function () { if (h2) h2.className = (x.texts.every(function (_, ti) { return done[pi + '.' + ti]; }) ? 'done' : '') + dt; };
     x.texts.forEach(function (t, ti) {
       var id = pi + '.' + ti;
-      var a = document.createElement('a'); a.className = 'b' + (done[id] ? ' done' : '');
+      var a = document.createElement('a'); a.className = 'b' + dt + (done[id] ? ' done' : '');
       a.href = 'sms:' + x.phone + '?body=' + encodeURIComponent(t); a.textContent = t;
-      a.addEventListener('click', function () { a.className = 'b done'; done[id] = 1; mark(); try { localStorage.setItem(key, JSON.stringify(done)); } catch (e) {} });
+      a.addEventListener('click', function () { a.className = 'b' + dt + ' done'; done[id] = 1; mark(); try { localStorage.setItem(key, JSON.stringify(done)); } catch (e) {} });
       m.appendChild(a);
       var alt = document.createElement('a'); alt.className = 'alt';
       alt.href = 'intent://send/' + x.phone + '#Intent;scheme=smsto;package=com.google.android.apps.messaging;S.sms_body=' + encodeURIComponent(t) + ';end';
