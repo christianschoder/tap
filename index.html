@@ -21,22 +21,22 @@
 <style>
 :root { --bg: #f6f7f9; --fg: #15181d; --muted: #667080; --bubble: #dfe8fb; --bubble-fg: #0f2a5c; --done: #e6e8ec; --done-fg: #8a92a0; --dt: #fde7c2; --dt-fg: #6b3d00; --dt-line: #e39a1f; --stop: #f9d3d0; }
 @media (prefers-color-scheme: dark) { :root { --bg: #121417; --fg: #e8eaee; --muted: #9aa3b1; --bubble: #26324a; --bubble-fg: #dce6fb; --done: #1d2026; --done-fg: #6b7380; --dt: #4a3410; --dt-fg: #ffd9a0; --dt-line: #e39a1f; --stop: #5a2420; color-scheme: dark; } }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.45 Roboto, system-ui, sans-serif; padding: 24px 16px 48px; }
-main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-h1 { font-size: 1.3rem; margin: 0 0 4px; }
-h2 { font-size: 1.05rem; margin: 22px 0 0; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.4 Roboto, system-ui, sans-serif; padding: 16px 16px 40px; }
+main { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
+h1 { font-size: 1.2rem; margin: 0; }
+.head { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
+.head.dt { border-left: 4px solid var(--dt-line); padding-left: 8px; }
+h2 { font-size: 1.05rem; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 h2.done { color: var(--done-fg); }
-p { margin: 0; color: var(--muted); font-size: .9rem; }
-a.b { display: block; padding: 14px 18px; border-radius: 22px; background: var(--bubble); color: var(--bubble-fg); text-decoration: none; }
+p { margin: 0; color: var(--muted); font-size: .85rem; }
+a.b { display: block; padding: 10px 16px; border-radius: 20px; background: var(--bubble); color: var(--bubble-fg); text-decoration: none; }
 a.b.done { background: var(--done); color: var(--done-fg); }
-a.alt { font-size: .8rem; color: var(--muted); align-self: flex-end; }
-.rate { display: flex; gap: 10px; align-items: center; }
-.rate button { font-size: 1.25rem; line-height: 1; padding: 8px 16px; border-radius: 18px; border: 1px solid var(--done); background: transparent; color: var(--fg); filter: grayscale(1); opacity: .55; cursor: pointer; }
-.rate button.on { filter: none; opacity: 1; background: var(--bubble); border-color: var(--bubble); }
-.rate span { font-size: .8rem; color: var(--muted); }
-.rate button.stop { margin-left: auto; }
-.rate button.stop.on { background: var(--stop); border-color: var(--stop); }
-h2.dt { border-left: 4px solid var(--dt-line); padding-left: 10px; }
+.head button { font-size: 1.05rem; line-height: 1; padding: 7px 10px; border-radius: 16px; border: 1px solid var(--done); background: transparent; color: var(--fg); filter: grayscale(1); opacity: .55; cursor: pointer; }
+.head button.on { filter: none; opacity: 1; background: var(--bubble); border-color: var(--bubble); }
+.head button.stop { margin-left: 4px; }
+.head button.stop.on { background: var(--stop); border-color: var(--stop); }
+.st { font-size: .75rem; color: var(--muted); }
+.st:empty { display: none; }
 .badge { align-self: flex-start; font-size: .8rem; font-weight: 600; padding: 3px 10px; border-radius: 10px; background: var(--dt); color: var(--dt-fg); }
 a.b.dt { background: var(--dt); color: var(--dt-fg); }
 a.b.dt.done { background: var(--done); color: var(--done-fg); }
@@ -75,11 +75,11 @@ a.b.dt.done { background: var(--done); color: var(--done-fg); }
     fetch('https://docs.google.com/forms/d/e/' + encodeURIComponent(rf) + '/formResponse', { method: 'POST', mode: 'no-cors', body: body })
       .then(function () { st.textContent = okText; }, function () { st.textContent = 'not sent, tap again'; });
   }
-  function rateRow(x) {
+  // the thumbs and the stop sign sit on the name line (compact, 2026-12-11); their status text goes in st below it
+  function rateRow(x, row, st) {
     var pos = x.pos, rk = 'rate:' + rb + ':' + pos, bk = 'blk:' + rb + ':' + pos, vote = '', blk = '';
     try { vote = localStorage.getItem(rk) || ''; blk = localStorage.getItem(bk) || ''; } catch (e) {}
-    var row = document.createElement('div'); row.className = 'rate';
-    var up = document.createElement('button'), dn = document.createElement('button'), stop = document.createElement('button'), st = document.createElement('span');
+    var up = document.createElement('button'), dn = document.createElement('button'), stop = document.createElement('button');
     up.textContent = '👍'; dn.textContent = '👎'; stop.textContent = '🚫';
     up.setAttribute('aria-label', 'good suggestion'); dn.setAttribute('aria-label', 'bad suggestion'); stop.setAttribute('aria-label', 'no more starters for her');
     var show = function () { up.className = vote === 'up' ? 'on' : ''; dn.className = vote === 'down' ? 'on' : ''; stop.className = 'stop' + (blk ? ' on' : ''); };
@@ -96,26 +96,25 @@ a.b.dt.done { background: var(--done); color: var(--done-fg); }
       try { localStorage.setItem(bk, blk); } catch (e) {}
       post(pos, blk ? 'block' : 'unblock', st, blk ? 'no more starters for ' + who : 'starters back on');
     });
-    show(); row.appendChild(up); row.appendChild(dn); row.appendChild(st); row.appendChild(stop); m.appendChild(row);
+    show(); row.appendChild(up); row.appendChild(dn); row.appendChild(stop);
   }
   var done = {}; try { done = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
   people.forEach(function (x, pi) {
-    var h2 = null;
     var dt = x.grp ? ' dt' : '';
-    if (people.length > 1 || title) { h2 = document.createElement('h2'); h2.textContent = x.name || x.phone; m.appendChild(h2); }
+    var head = document.createElement('div'); head.className = 'head' + dt;
+    var h2 = document.createElement('h2'); h2.textContent = x.name || x.phone; head.appendChild(h2); m.appendChild(head);
+    var st = document.createElement('div'); st.className = 'st';
+    if (rb && rf && re.length === 3 && x.pos) rateRow(x, head, st);
+    m.appendChild(st);
     if (x.grp) { var bd = document.createElement('div'); bd.className = 'badge'; bd.textContent = x.grp + ': check the draft'; m.appendChild(bd); }
     if (x.hint) { var hp = document.createElement('p'); hp.textContent = x.hint; m.appendChild(hp); }
-    if (rb && rf && re.length === 3 && x.pos) rateRow(x);
-    var mark = function () { if (h2) h2.className = (x.texts.every(function (_, ti) { return done[pi + '.' + ti]; }) ? 'done' : '') + dt; };
+    var mark = function () { h2.className = x.texts.every(function (_, ti) { return done[pi + '.' + ti]; }) ? 'done' : ''; };
     x.texts.forEach(function (t, ti) {
       var id = pi + '.' + ti;
       var a = document.createElement('a'); a.className = 'b' + dt + (done[id] ? ' done' : '');
       a.href = 'sms:' + x.phone + '?body=' + encodeURIComponent(t); a.textContent = t;
       a.addEventListener('click', function () { a.className = 'b' + dt + ' done'; done[id] = 1; mark(); try { localStorage.setItem(key, JSON.stringify(done)); } catch (e) {} });
       m.appendChild(a);
-      var alt = document.createElement('a'); alt.className = 'alt';
-      alt.href = 'intent://send/' + x.phone + '#Intent;scheme=smsto;package=com.google.android.apps.messaging;S.sms_body=' + encodeURIComponent(t) + ';end';
-      alt.textContent = 'other way'; m.appendChild(alt);
     });
     mark();
   });
